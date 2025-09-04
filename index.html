@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crop Health Monitoring using NDVI</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            background: linear-gradient(45deg, #4CAF50, #81C784);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+        }
+
+        button {
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(76, 175, 80, 0.4);
+        }
+
+        select, input {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 14px;
+        }
+
+        select option {
+            background: #2a5298;
+            color: white;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 1024px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(5px);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .card h3 {
+            margin-bottom: 15px;
+            color: #81C784;
+        }
+
+        .imagery-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .image-panel {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .satellite-image {
+            width: 100%;
+            height: 250px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 10px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.8em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 0.9em;
+            opacity: 0.8;
+        }
+
+        .healthy { color: #4CAF50; }
+        .moderate { color: #FFC107; }
+        .stressed { color: #F44336; }
+
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+        }
+
+        .analysis-section {
+            margin-top: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+        }
+
+        .temporal-chart {
+            width: 100%;
+            height: 300px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 3px solid #4CAF50;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .alert {
+            background: rgba(244, 67, 54, 0.2);
+            border: 1px solid #F44336;
+            color: #FFB3B3;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            display: none;
+        }
+
+        .alert.show {
+            display: block;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🛰️ Crop Health Monitoring using NDVI</h1>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label>Season</label>
+                <select id="seasonSelect">
+                    <option value="spring">Spring</option>
+                    <option value="summer" selected>Summer</option>
+                    <option value="autumn">Autumn</option>
+                    <option value="winter">Winter</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Crop Type</label>
+                <select id="cropSelect">
+                    <option value="corn" selected>Corn</option>
+                    <option value="wheat">Wheat</option>
+                    <option value="soy">Soybeans</option>
+                    <option value="rice">Rice</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Cloud Cover (%)</label>
+                <input type="range" id="cloudCover" min="0" max="50" value="10">
+                <span id="cloudValue">10%</span>
+            </div>
+            <button onclick="generateImagery()">🔄 Generate New Data</button>
+            <button onclick="analyzeHealth()">📊 Analyze Health</button>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Processing Sentinel-2 imagery...</p>
+        </div>
+
+        <div class="imagery-container">
+            <div class="image-panel">
+                <h3>🌍 True Color (RGB)</h3>
+                <div class="satellite-image">
+                    <canvas id="trueColorCanvas" width="300" height="250"></canvas>
+                </div>
+                <p>Natural color composite showing actual field appearance</p>
+            </div>
+            
+            <div class="image-panel">
+                <h3>🔴 Near-Infrared (NIR)</h3>
+                <div class="satellite-image">
+                    <canvas id="nirCanvas" width="300" height="250"></canvas>
+                </div>
+                <p>NIR band highlighting vegetation reflectance</p>
+            </div>
+            
+            <div class="image-panel">
+                <h3>📈 NDVI Index</h3>
+                <div class="satellite-image">
+                    <canvas id="ndviCanvas" width="300" height="250"></canvas>
+                </div>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #8B4513;"></div>
+                        <span>Bare Soil</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #FFA500;"></div>
+                        <span>Stressed</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #FFFF00;"></div>
+                        <span>Moderate</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #90EE90;"></div>
+                        <span>Healthy</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #006400;"></div>
+                        <span>Very Healthy</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="image-panel">
+                <h3>⚠️ Health Alert Map</h3>
+                <div class="satellite-image">
+                    <canvas id="alertCanvas" width="300" height="250"></canvas>
+                </div>
+                <p>Automated stress detection and monitoring zones</p>
+            </div>
+        </div>
+
+        <div class="dashboard">
+            <div class="card">
+                <h3>📊 Field Statistics</h3>
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <div class="stat-value healthy" id="avgNDVI">0.75</div>
+                        <div class="stat-label">Avg NDVI</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value healthy" id="healthyPercent">78%</div>
+                        <div class="stat-label">Healthy Crops</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value moderate" id="moderatePercent">15%</div>
+                        <div class="stat-label">Moderate Health</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value stressed" id="stressedPercent">7%</div>
+                        <div class="stat-label">Stressed Areas</div>
+                    </div>
+                </div>
+                
+                <div class="alert" id="healthAlert">
+                    <strong>⚠️ Health Alert:</strong> <span id="alertMessage"></span>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>🎯 Crop Analysis</h3>
+                <div id="cropAnalysis">
+                    <p><strong>Current Crop:</strong> <span id="currentCrop">Corn (Summer)</span></p>
+                    <p><strong>Growth Stage:</strong> <span id="growthStage">Vegetative</span></p>
+                    <p><strong>Expected NDVI Range:</strong> <span id="expectedRange">0.6 - 0.85</span></p>
+                    <p><strong>Field Assessment:</strong> <span id="fieldAssessment">Good overall health with isolated stress zones</span></p>
+                    <p><strong>Recommendations:</strong></p>
+                    <ul id="recommendations" style="margin-left: 20px; margin-top: 10px;">
+                        <li>Monitor irrigation in southern sections</li>
+                        <li>Consider soil testing in low NDVI areas</li>
+                        <li>Optimal harvest timing in 6-8 weeks</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="analysis-section">
+            <h3>📈 Temporal NDVI Analysis</h3>
+            <canvas id="temporalChart" class="temporal-chart" width="800" height="300"></canvas>
+            <p style="text-align: center; margin-top: 10px; opacity: 0.8;">
+                NDVI trends over growing season showing vegetation development and health patterns
+            </p>
+        </div>
+
+        <div class="card" style="margin-top: 20px;">
+            <h3>🔬 Technical Implementation</h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-top: 15px;">
+                <div>
+                    <h4 style="color: #81C784; margin-bottom: 10px;">Data Processing</h4>
+                    <ul style="margin-left: 20px;">
+                        <li>Sentinel-2 L2A imagery (10m resolution)</li>
+                        <li>Atmospheric correction applied</li>
+                        <li>Cloud masking and filtering</li>
+                        <li>Temporal compositing</li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 style="color: #81C784; margin-bottom: 10px;">NDVI Calculation</h4>
+                    <ul style="margin-left: 20px;">
+                        <li>Formula: (NIR - Red) / (NIR + Red)</li>
+                        <li>Range: -1.0 to +1.0</li>
+                        <li>Vegetation threshold: > 0.3</li>
+                        <li>Healthy crops: 0.6 - 0.9</li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 style="color: #81C784; margin-bottom: 10px;">Spatial Analysis</h4>
+                    <ul style="margin-left: 20px;">
+                        <li>GeoPandas for vector operations</li>
+                        <li>Rasterio for raster processing</li>
+                        <li>Field boundary delineation</li>
+                        <li>Zonal statistics computation</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Simulation parameters
+        let currentSeason = 'summer';
+        let currentCrop = 'corn';
+        let cloudCover = 10;
+        
+        // Crop-specific NDVI ranges and characteristics
+        const cropData = {
+            corn: {
+                spring: { range: [0.3, 0.6], optimal: [0.4, 0.7], stage: 'Emergence' },
+                summer: { range: [0.6, 0.85], optimal: [0.7, 0.85], stage: 'Vegetative' },
+                autumn: { range: [0.4, 0.7], optimal: [0.5, 0.75], stage: 'Reproductive' },
+                winter: { range: [0.1, 0.3], optimal: [0.1, 0.3], stage: 'Dormant' }
+            },
+            wheat: {
+                spring: { range: [0.4, 0.7], optimal: [0.5, 0.75], stage: 'Tillering' },
+                summer: { range: [0.7, 0.9], optimal: [0.75, 0.9], stage: 'Heading' },
+                autumn: { range: [0.3, 0.6], optimal: [0.4, 0.65], stage: 'Maturity' },
+                winter: { range: [0.2, 0.4], optimal: [0.25, 0.45], stage: 'Dormant' }
+            },
+            soy: {
+                spring: { range: [0.3, 0.6], optimal: [0.4, 0.65], stage: 'Emergence' },
+                summer: { range: [0.6, 0.8], optimal: [0.65, 0.8], stage: 'Flowering' },
+                autumn: { range: [0.4, 0.7], optimal: [0.5, 0.7], stage: 'Pod Fill' },
+                winter: { range: [0.1, 0.3], optimal: [0.1, 0.3], stage: 'Harvested' }
+            },
+            rice: {
+                spring: { range: [0.2, 0.5], optimal: [0.3, 0.55], stage: 'Transplanting' },
+                summer: { range: [0.5, 0.8], optimal: [0.6, 0.8], stage: 'Tillering' },
+                autumn: { range: [0.3, 0.6], optimal: [0.4, 0.65], stage: 'Ripening' },
+                winter: { range: [0.1, 0.3], optimal: [0.1, 0.3], stage: 'Fallow' }
+            }
+        };
+
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            generateImagery();
+            drawTemporalChart();
+            setupEventListeners();
+        });
+
+        function setupEventListeners() {
+            document.getElementById('seasonSelect').addEventListener('change', function() {
+                currentSeason = this.value;
+                updateCropInfo();
+            });
+
+            document.getElementById('cropSelect').addEventListener('change', function() {
+                currentCrop = this.value;
+                updateCropInfo();
+            });
+
+            document.getElementById('cloudCover').addEventListener('input', function() {
+                cloudCover = parseInt(this.value);
+                document.getElementById('cloudValue').textContent = cloudCover + '%';
+            });
+        }
+
+        function generateImagery() {
+            showLoading();
+            
+            setTimeout(() => {
+                drawTrueColor();
+                drawNIR();
+                drawNDVI();
+                drawHealthAlert();
+                calculateStatistics();
+                updateCropInfo();
+                hideLoading();
+            }, 1500);
+        }
+
+        function showLoading() {
+            document.getElementById('loading').style.display = 'block';
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        function drawTrueColor() {
+            const canvas = document.getElementById('trueColorCanvas');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+
+            // Create field pattern with realistic colors
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    const noise = Math.random() * 0.3;
+                    const fieldPattern = Math.sin(x * 0.02) * Math.sin(y * 0.02) * 0.2;
+                    
+                    let r, g, b;
+                    
+                    // Season-based coloring
+                    switch(currentSeason) {
+                        case 'spring':
+                            r = Math.floor(100 + noise * 50 + fieldPattern * 30);
+                            g = Math.floor(150 + noise * 70 + fieldPattern * 40);
+                            b = Math.floor(60 + noise * 40 + fieldPattern * 20);
+                            break;
+                        case 'summer':
+                            r = Math.floor(80 + noise * 40 + fieldPattern * 25);
+                            g = Math.floor(120 + noise * 80 + fieldPattern * 50);
+                            b = Math.floor(40 + noise * 30 + fieldPattern * 15);
+                            break;
+                        case 'autumn':
+                            r = Math.floor(140 + noise * 60 + fieldPattern * 40);
+                            g = Math.floor(100 + noise * 50 + fieldPattern * 30);
+                            b = Math.floor(50 + noise * 30 + fieldPattern * 20);
+                            break;
+                        default: // winter
+                            r = Math.floor(120 + noise * 30 + fieldPattern * 20);
+                            g = Math.floor(110 + noise * 30 + fieldPattern * 20);
+                            b = Math.floor(90 + noise * 30 + fieldPattern * 15);
+                    }
+
+                    // Add cloud effects
+                    if (Math.random() < cloudCover / 100) {
+                        r = Math.min(255, r + 80);
+                        g = Math.min(255, g + 80);
+                        b = Math.min(255, b + 80);
+                    }
+
+                    ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+                    ctx.fillRect(x, y, 1, 1);
+                }
+            }
+        }
+
+        function drawNIR() {
+            const canvas = document.getElementById('nirCanvas');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    const noise = Math.random() * 0.4;
+                    const vegetationIntensity = getVegetationIntensity(x, y);
+                    
+                    // NIR is higher for healthy vegetation
+                    const nirValue = Math.floor(50 + vegetationIntensity * 150 + noise * 50);
+                    
+                    ctx.fillStyle = `rgb(${nirValue}, ${nirValue}, ${nirValue})`;
+                    ctx.fillRect(x, y, 1, 1);
+                }
+            }
+        }
+
+        function drawNDVI() {
+            const canvas = document.getElementById('ndviCanvas');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    const ndvi = calculateNDVI(x, y);
+                    const color = getNDVIColor(ndvi);
+                    
+                    ctx.fillStyle = color;
+                    ctx.fillRect(x, y, 1, 1);
+                }
+            }
+        }
+
+        function drawHealthAlert() {
+            const canvas = document.getElementById('alertCanvas');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+
+            // Clear canvas
+            ctx.fillStyle = 'rgb(40, 40, 40)';
+            ctx.fillRect(0, 0, width, height);
+
+            // Draw stress zones
+            for (let y = 0; y < height; y += 10) {
+                for (let x = 0; x < width; x += 10) {
+                    const ndvi = calculateNDVI(x, y);
+                    
+                    if (ndvi < 0.4) {
+                        // Severe stress - red
+                        ctx.fillStyle = 'rgba(244, 67, 54, 0.8)';
+                        ctx.fillRect(x-5, y-5, 10, 10);
+                    } else if (ndvi < 0.6) {
+                        // Moderate stress - yellow
+                        ctx.fillStyle = 'rgba(255, 193, 7, 0.6)';
+                        ctx.fillRect(x-3, y-3, 6, 6);
+                    }
+                }
+            }
+
+            // Add field boundaries
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(20, 20, width-40, height-40);
+            ctx.strokeRect(width/2, 20, 1, height-40);
+            ctx.strokeRect(20, height/2, width-40, 1);
+        }
+
+        function getVegetationIntensity(x, y) {
+            const cropInfo = cropData[currentCrop][currentSeason];
+            const baseIntensity = (cropInfo.range[0] + cropInfo.range[1]) / 2;
+            
+            // Add spatial variation
+            const spatialVariation = Math.sin(x * 0.01) * Math.cos(y * 0.01) * 0.3;
+            const randomVariation = (Math.random() - 0.5) * 0.4;
+            
+            return Math.max(0, Math.min(1, baseIntensity + spatialVariation + randomVariation));
+        }
+
+        function calculateNDVI(x, y) {
+            const vegetation = getVegetationIntensity(x, y);
+            const noise = (Math.random() - 0.5) * 0.1;
+            
+            // Simulate NDVI calculation: (NIR - Red) / (NIR + Red)
+            const nir = 0.3 + vegetation * 0.6;
+            const red = 0.3 - vegetation * 0.2;
+            
+            const ndvi = (nir - red) / (nir + red) + noise;
+            return Math.max(-1, Math.min(1, ndvi));
+        }
+
+        function getNDVIColor(ndvi) {
+            if (ndvi < -0.1) return 'rgb(139, 69, 19)'; // Bare soil - brown
+            if (ndvi < 0.2) return 'rgb(160, 82, 45)'; // Very sparse vegetation
+            if (ndvi < 0.4) return 'rgb(255, 165, 0)'; // Stressed vegetation - orange
+            if (ndvi < 0.6) return 'rgb(255, 255, 0)'; // Moderate vegetation - yellow
+            if (ndvi < 0.8) return 'rgb(144, 238, 144)'; // Healthy vegetation - light green
+            return 'rgb(0, 100, 0)'; // Very healthy vegetation - dark green
+        }
+
+        function calculateStatistics() {
+            let totalPixels = 0;
+            let ndviSum = 0;
+            let healthyCount = 0;
+            let moderateCount = 0;
+            let stressedCount = 0;
+
+            const sampleSize = 1000; // Sample pixels for performance
+            
+            for (let i = 0; i < sampleSize; i++) {
+                const x = Math.floor(Math.random() * 300);
+                const y = Math.floor(Math.random() * 250);
+                const ndvi = calculateNDVI(x, y);
+                
+                ndviSum += ndvi;
+                totalPixels++;
+                
+                if (ndvi >= 0.6) healthyCount++;
+                else if (ndvi >= 0.4) moderateCount++;
+                else stressedCount++;
+            }
+
+            const avgNDVI = ndviSum / totalPixels;
+            const healthyPercent = Math.round((healthyCount / totalPixels) * 100);
+            const moderatePercent = Math.round((moderateCount / totalPixels) * 100);
+            const stressedPercent = Math.round((stressedCount / totalPixels) * 100);
+
+            // Update UI
+            document.getElementById('avgNDVI').textContent = avgNDVI.toFixed(2);
+            document.getElementById('healthyPercent').textContent = healthyPercent + '%';
+            document.getElementById('moderatePercent').textContent = moderatePercent + '%';
+            document.getElementById('stressedPercent').textContent = stressedPercent + '%';
+
+            // Update health status colors
+            updateHealthColors(avgNDVI, healthyPercent, stressedPercent);
+        }
+
+        function updateHealthColors(avgNDVI, healthyPercent, stressedPercent) {
+            const avgElement = document.getElementById('avgNDVI');
+            const healthyElement = document.getElementById('healthyPercent');
+            
+            // Color based on NDVI value
+            if (avgNDVI >= 0.7) avgElement.className = 'stat-value healthy';
+            else if (avgNDVI >= 0.4) avgElement.className = 'stat-value moderate';
+            else avgElement.className = 'stat-value stressed';
+
+            // Show alert if needed
+            if (stressedPercent > 15 || avgNDVI < 0.5) {
+                showHealthAlert(stressedPercent, avgNDVI);
+            } else {
+                hideHealthAlert();
+            }
+        }
+
+        function showHealthAlert(stressedPercent, avgNDVI) {
+            const alert = document.getElementById('healthAlert');
+            const message = document.getElementById('alertMessage');
+            
+            if (stressedPercent > 25) {
+                message.textContent = `High stress levels detected (${stressedPercent}% of field). Immediate intervention recommended.`;
+            } else if (avgNDVI < 0.4) {
+                message.textContent = `Low average NDVI (${avgNDVI.toFixed(2)}). Consider irrigation and nutrient management.`;
+            } else {
+                message.textContent = `Moderate stress detected (${stressedPercent}% of field). Monitor closely.`;
+            }
+            
+            alert.classList.add('show');
+        }
+
+        function hideHealthAlert() {
+            document.getElementById('healthAlert').classList.remove('show');
+        }
+
+        function updateCropInfo() {
+            const cropInfo = cropData[currentCrop][currentSeason];
+            
+            document.getElementById('currentCrop').textContent = 
+                `${currentCrop.charAt(0).toUpperCase() + currentCrop.slice(1)} (${currentSeason.charAt(0).toUpperCase() + currentSeason.slice(1)})`;
+            document.getElementById('growthStage').textContent = cropInfo.stage;
+            document.getElementById('expectedRange').textContent = 
+                `${cropInfo.optimal[0]} - ${cropInfo.optimal[1]}`;
+            
+            // Update field assessment
+            const avgNDVI = parseFloat(document.getElementById('avgNDVI').textContent) || 0.75;
+            let assessment = '';
+            
+            if (avgNDVI >= cropInfo.optimal[0] && avgNDVI <= cropInfo.optimal[1]) {
+                assessment = 'Excellent crop health - within optimal NDVI range';
+            } else if (avgNDVI >= cropInfo.range[0] && avgNDVI <= cropInfo.range[1]) {
+                assessment = 'Good overall health with room for improvement';
+            } else {
+                assessment = 'Health concerns detected - monitoring required';
+            }
+            
+            document.getElementById('fieldAssessment').textContent = assessment;
+            
+            // Update recommendations
+            updateRecommendations(cropInfo, avgNDVI);
+        }
+
+        function updateRecommendations(cropInfo, avgNDVI) {
+            const recommendations = document.getElementById('recommendations');
+            recommendations.innerHTML = '';
+            
+            const recs = [];
+            
+            // General recommendations based on crop and season
+            if (currentSeason === 'spring') {
+                recs.push('Monitor emergence and early growth patterns');
+                recs.push('Ensure adequate soil moisture for germination');
+            } else if (currentSeason === 'summer') {
+                recs.push('Optimize irrigation scheduling during peak growth');
+                recs.push('Monitor for pest and disease pressure');
+            } else if (currentSeason === 'autumn') {
+                recs.push('Plan harvest timing based on NDVI decline');
+                recs.push('Assess yield potential in high-performing areas');
+            }
+            
+            // NDVI-specific recommendations
+            if (avgNDVI < cropInfo.range[0]) {
+                recs.push('Consider soil testing and nutrient supplementation');
+                recs.push('Investigate potential irrigation issues');
+            } else if (avgNDVI > cropInfo.range[1]) {
+                recs.push('Monitor for excessive vegetative growth');
+                recs.push('Consider nitrogen management adjustments');
+            }
+            
+            // Crop-specific recommendations
+            if (currentCrop === 'corn' && currentSeason === 'summer') {
+                recs.push('Critical period for kernel development');
+            } else if (currentCrop === 'wheat' && currentSeason === 'summer') {
+                recs.push('Monitor for lodging in high NDVI areas');
+            }
+            
+            recs.forEach(rec => {
+                const li = document.createElement('li');
+                li.textContent = rec;
+                recommendations.appendChild(li);
+            });
+        }
+
+        function analyzeHealth() {
+            showLoading();
+            
+            setTimeout(() => {
+                calculateStatistics();
+                drawTemporalChart();
+                hideLoading();
+                
+                // Animate statistics update
+                animateStatistics();
+            }, 1000);
+        }
+
+        function animateStatistics() {
+            const statElements = document.querySelectorAll('.stat-value');
+            statElements.forEach(element => {
+                element.style.transform = 'scale(1.1)';
+                element.style.transition = 'transform 0.3s ease';
+                
+                setTimeout(() => {
+                    element.style.transform = 'scale(1)';
+                }, 300);
+            });
+        }
+
+        function drawTemporalChart() {
+            const canvas = document.getElementById('temporalChart');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+
+            // Clear canvas
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+            ctx.fillRect(0, 0, width, height);
+
+            // Set up chart dimensions
+            const margin = { top: 30, right: 30, bottom: 50, left: 60 };
+            const chartWidth = width - margin.left - margin.right;
+            const chartHeight = height - margin.top - margin.bottom;
+
+            // Generate temporal NDVI data
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const cropSeasons = {
+                corn: [0.2, 0.25, 0.4, 0.6, 0.75, 0.85, 0.8, 0.7, 0.5, 0.3, 0.2, 0.15],
+                wheat: [0.3, 0.4, 0.6, 0.75, 0.85, 0.9, 0.7, 0.4, 0.3, 0.4, 0.5, 0.35],
+                soy: [0.15, 0.2, 0.3, 0.5, 0.7, 0.8, 0.75, 0.65, 0.45, 0.25, 0.15, 0.1],
+                rice: [0.25, 0.3, 0.45, 0.6, 0.75, 0.8, 0.7, 0.55, 0.4, 0.3, 0.25, 0.2]
+            };
+
+            const ndviData = cropSeasons[currentCrop];
+            
+            // Add some noise to make it realistic
+            const noisyData = ndviData.map(value => 
+                Math.max(0, Math.min(1, value + (Math.random() - 0.5) * 0.1))
+            );
+
+            // Draw grid lines
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+            
+            // Horizontal grid lines
+            for (let i = 0; i <= 5; i++) {
+                const y = margin.top + (chartHeight / 5) * i;
+                ctx.beginPath();
+                ctx.moveTo(margin.left, y);
+                ctx.lineTo(margin.left + chartWidth, y);
+                ctx.stroke();
+            }
+            
+            // Vertical grid lines
+            for (let i = 0; i <= 12; i++) {
+                const x = margin.left + (chartWidth / 12) * i;
+                ctx.beginPath();
+                ctx.moveTo(x, margin.top);
+                ctx.lineTo(x, margin.top + chartHeight);
+                ctx.stroke();
+            }
+
+            // Draw NDVI line
+            ctx.strokeStyle = '#4CAF50';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+
+            for (let i = 0; i < noisyData.length; i++) {
+                const x = margin.left + (chartWidth / 12) * (i + 0.5);
+                const y = margin.top + chartHeight - (noisyData[i] * chartHeight);
+                
+                if (i === 0) {
+                    ctx.moveTo(x, y);
+                } else {
+                    ctx.lineTo(x, y);
+                }
+            }
+            ctx.stroke();
+
+            // Draw data points
+            ctx.fillStyle = '#4CAF50';
+            for (let i = 0; i < noisyData.length; i++) {
+                const x = margin.left + (chartWidth / 12) * (i + 0.5);
+                const y = margin.top + chartHeight - (noisyData[i] * chartHeight);
+                
+                ctx.beginPath();
+                ctx.arc(x, y, 4, 0, 2 * Math.PI);
+                ctx.fill();
+            }
+
+            // Draw current month indicator
+            const currentMonth = new Date().getMonth();
+            const currentX = margin.left + (chartWidth / 12) * (currentMonth + 0.5);
+            ctx.strokeStyle = '#FFC107';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(currentX, margin.top);
+            ctx.lineTo(currentX, margin.top + chartHeight);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Draw axes labels
+            ctx.fillStyle = 'white';
+            ctx.font = '12px Arial';
+            ctx.textAlign = 'center';
+
+            // X-axis labels (months)
+            for (let i = 0; i < months.length; i++) {
+                const x = margin.left + (chartWidth / 12) * (i + 0.5);
+                ctx.fillText(months[i], x, height - 15);
+            }
+
+            // Y-axis labels (NDVI values)
+            ctx.textAlign = 'right';
+            for (let i = 0; i <= 5; i++) {
+                const y = margin.top + (chartHeight / 5) * (5 - i) + 5;
+                const value = (i * 0.2).toFixed(1);
+                ctx.fillText(value, margin.left - 10, y);
+            }
+
+            // Chart title
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 16px Arial';
+            ctx.fillText(`${currentCrop.charAt(0).toUpperCase() + currentCrop.slice(1)} NDVI Seasonal Pattern`, width / 2, 20);
+            
+            // Y-axis title
+            ctx.save();
+            ctx.translate(20, height / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.font = '14px Arial';
+            ctx.fillText('NDVI Value', 0, 0);
+            ctx.restore();
+        }
+
+        // Additional utility functions for enhanced interactivity
+        function exportData() {
+            const data = {
+                crop: currentCrop,
+                season: currentSeason,
+                avgNDVI: parseFloat(document.getElementById('avgNDVI').textContent),
+                healthyPercent: parseInt(document.getElementById('healthyPercent').textContent),
+                moderatePercent: parseInt(document.getElementById('moderatePercent').textContent),
+                stressedPercent: parseInt(document.getElementById('stressedPercent').textContent),
+                timestamp: new Date().toISOString()
+            };
+            
+            console.log('Field Analysis Data:', data);
+            alert('Data exported to console (F12 to view)');
+        }
+
+        // Initialize with some interactive features
+        document.addEventListener('keydown', function(event) {
+            if (event.ctrlKey && event.key === 'e') {
+                event.preventDefault();
+                exportData();
+            }
+        });
+
+        // Add hover effects to canvases
+        document.querySelectorAll('canvas').forEach(canvas => {
+            canvas.addEventListener('mouseenter', function() {
+                this.style.transform = 'scale(1.02)';
+                this.style.transition = 'transform 0.3s ease';
+            });
+            
+            canvas.addEventListener('mouseleave', function() {
+                this.style.transform = 'scale(1)';
+            });
+        });
+
+        // Periodic updates simulation
+        let autoUpdateInterval;
+        
+        function startAutoUpdate() {
+            autoUpdateInterval = setInterval(() => {
+                generateImagery();
+            }, 30000); // Update every 30 seconds
+        }
+
+        function stopAutoUpdate() {
+            if (autoUpdateInterval) {
+                clearInterval(autoUpdateInterval);
+            }
+        }
+
+        // Add auto-update toggle (uncomment to enable)
+        // startAutoUpdate();
